@@ -765,6 +765,51 @@ class TestTranscriptFetchStats(unittest.TestCase):
         self.assertEqual(stats["attempts"], 4)
         self.assertEqual(stats["failures"], 0)
 
+    def test_fetch_stats_record_the_transcript_target_and_no_block(self):
+        items = [self._make_item(f"v{i}", 1_000 * (i + 1), "2026-03-15") for i in range(8)]
+
+        self._run(items)
+
+        stats = youtube_yt.get_transcript_fetch_stats()
+        self.assertEqual(stats["target"], youtube_yt.TRANSCRIPT_LIMITS["default"])
+        self.assertEqual(stats["blocked"], 0)
+
+    def test_fetch_stats_record_a_bot_check(self):
+        items = [self._make_item(f"v{i}", 1_000 * (i + 1), "2026-03-15") for i in range(4)]
+
+        def fake_parallel(video_ids, max_workers=5, out_captions_disabled=None, token=None, **_kwargs):
+            youtube_yt._note_youtube_block("ERROR: Sign in to confirm you're not a bot")
+            return {vid: None for vid in video_ids}
+
+        self._run(items, fake_parallel)
+
+        stats = youtube_yt.get_transcript_fetch_stats()
+        self.assertEqual(stats["blocked"], 1)
+        self.assertEqual(stats["failures"], stats["attempts"])
+
+    def test_fetch_stats_count_scrapecreators_rescues(self):
+        def fake_fetch(vid, temp_dir, status, token, rescue_budget=None):
+            if vid == "rescued":
+                status["sc_rescued"] = True
+            return "A transcript."
+
+        with mock.patch.object(youtube_yt, "fetch_transcript", side_effect=fake_fetch):
+            youtube_yt.fetch_transcripts_parallel(["rescued", "plain"], token="sc-dummy")
+
+        self.assertEqual(youtube_yt.get_transcript_fetch_stats()["sc_rescued"], 1)
+
+    def test_quality_results_pass_the_new_stats_through(self):
+        import last30days
+        report = mock.Mock()
+        report.items_by_source = {}
+        report.source_status = {}
+        report.errors_by_source = {}
+        stats = {"attempts": 6, "failures": 4, "target": 2, "blocked": 1, "sc_rescued": 2}
+        results = last30days._quality_research_results(report, {}, stats)
+        self.assertEqual(results["youtube_transcript_target"], 2)
+        self.assertEqual(results["youtube_bot_checked"], 1)
+        self.assertEqual(results["youtube_sc_rescued"], 2)
+
 
 class TestYtdlpSSHRouting(unittest.TestCase):
     """LAST30DAYS_YOUTUBE_SSH_HOST routes yt-dlp invocations through SSH for residential IP."""
@@ -799,19 +844,19 @@ class TestYtdlpSSHRouting(unittest.TestCase):
         self.assertIsNone(youtube_yt._ytdlp_ssh_host())
 
     def test_wrap_cmd_passthrough_when_unset(self):
-        """_wrap_ytdlp_cmd injects player_client but does not SSH-wrap when unset."""
+        """wrap_ytdlp_cmd injects player_client but does not SSH-wrap when unset."""
         cmd = ["yt-dlp", "--ignore-config", "ytsearch5:test"]
-        wrapped = youtube_yt._wrap_ytdlp_cmd(cmd)
+        wrapped = youtube_yt.wrap_ytdlp_cmd(cmd)
         self.assertEqual(wrapped[0], "yt-dlp")
         self.assertIn("ytsearch5:test", wrapped)
         self.assertIn("--extractor-args", wrapped)
         self.assertIn("youtube:player_client=android", wrapped)
 
     def test_wrap_cmd_prepends_ssh_when_set(self):
-        """_wrap_ytdlp_cmd prepends ssh <host> when SSH routing is on."""
+        """wrap_ytdlp_cmd prepends ssh <host> when SSH routing is on."""
         os.environ["LAST30DAYS_YOUTUBE_SSH_HOST"] = "macmini"
         cmd = ["yt-dlp", "--ignore-config", "ytsearch5:test"]
-        wrapped = youtube_yt._wrap_ytdlp_cmd(cmd)
+        wrapped = youtube_yt.wrap_ytdlp_cmd(cmd)
         self.assertEqual(wrapped[0], "ssh")
         self.assertEqual(wrapped[1], "-o")
         self.assertEqual(wrapped[2], "BatchMode=yes")
@@ -827,7 +872,7 @@ class TestYtdlpSSHRouting(unittest.TestCase):
         """Args containing spaces or special chars are shell-quoted."""
         os.environ["LAST30DAYS_YOUTUBE_SSH_HOST"] = "macmini"
         cmd = ["yt-dlp", "ytsearch5:hello world", "--dump-json"]
-        wrapped = youtube_yt._wrap_ytdlp_cmd(cmd)
+        wrapped = youtube_yt.wrap_ytdlp_cmd(cmd)
         # shlex.quote wraps the whole arg in single quotes when it contains spaces
         self.assertIn("'ytsearch5:hello world'", wrapped[5])
 
@@ -835,7 +880,7 @@ class TestYtdlpSSHRouting(unittest.TestCase):
         """`--` is inserted before host as defense-in-depth even for valid hosts."""
         os.environ["LAST30DAYS_YOUTUBE_SSH_HOST"] = "macmini"
         cmd = ["yt-dlp", "--version"]
-        wrapped = youtube_yt._wrap_ytdlp_cmd(cmd)
+        wrapped = youtube_yt.wrap_ytdlp_cmd(cmd)
         dash_idx = wrapped.index("--")
         self.assertEqual(wrapped[dash_idx + 1], "macmini")
 
@@ -843,7 +888,7 @@ class TestYtdlpSSHRouting(unittest.TestCase):
         os.environ["LAST30DAYS_YOUTUBE_SSH_HOST"] = "-p22"
         self.assertIsNone(youtube_yt._ytdlp_ssh_host())
         cmd = ["yt-dlp", "--version"]
-        self.assertEqual(youtube_yt._wrap_ytdlp_cmd(cmd), cmd)
+        self.assertEqual(youtube_yt.wrap_ytdlp_cmd(cmd), cmd)
 
     def test_host_alias_with_option_payload_is_rejected(self):
         """Reject an SSH option payload independently of command option termination."""
@@ -851,7 +896,7 @@ class TestYtdlpSSHRouting(unittest.TestCase):
         self.assertIsNone(youtube_yt._ytdlp_ssh_host())
         # And the wrap function falls back to the local-execution path.
         cmd = ["yt-dlp", "--version"]
-        self.assertEqual(youtube_yt._wrap_ytdlp_cmd(cmd), cmd)
+        self.assertEqual(youtube_yt.wrap_ytdlp_cmd(cmd), cmd)
 
     def test_host_alias_with_shell_metacharacters_is_rejected(self):
         """Host values containing spaces, semicolons, $, etc. are rejected."""
@@ -1943,7 +1988,7 @@ class TestYtdlpPlayerClient(unittest.TestCase):
 
 
 class TestYoutubeProxy(unittest.TestCase):
-    """_ytdlp_proxy reads YOUTUBE_PROXY / YT_PROXY and _wrap_ytdlp_cmd injects it."""
+    """_ytdlp_proxy reads YOUTUBE_PROXY / YT_PROXY and wrap_ytdlp_cmd injects it."""
 
     def test_no_env_returns_none(self):
         with mock.patch.dict(os.environ, {}, clear=False):
@@ -1976,7 +2021,7 @@ class TestYoutubeProxy(unittest.TestCase):
             os.environ.pop("YT_PROXY", None)
             os.environ.pop("LAST30DAYS_YOUTUBE_SSH_HOST", None)
             cmd = ["yt-dlp", "--ignore-config", "ytsearch5:test", "--dump-json"]
-            result = youtube_yt._wrap_ytdlp_cmd(cmd)
+            result = youtube_yt.wrap_ytdlp_cmd(cmd)
         self.assertIn("--proxy", result)
         self.assertIn("socks5://127.0.0.1:1080", result)
 
@@ -1986,7 +2031,7 @@ class TestYoutubeProxy(unittest.TestCase):
             os.environ.pop("YT_PROXY", None)
             os.environ.pop("LAST30DAYS_YOUTUBE_SSH_HOST", None)
             cmd = ["yt-dlp", "--ignore-config", "ytsearch5:test", "--dump-json"]
-            result = youtube_yt._wrap_ytdlp_cmd(cmd)
+            result = youtube_yt.wrap_ytdlp_cmd(cmd)
         self.assertNotIn("--proxy", result)
 
 
@@ -2288,6 +2333,120 @@ class TestYouTubeDateWindowByFreshnessMode(unittest.TestCase):
             ["2026-10-20", "2026-11-01", "2026-12-01", "2017-03-01", self.TO], "evergreen_ok",
         )
         self.assertEqual({i["video_id"] for i in out["items"]}, {"s3", "s4"})
+
+    def test_sc_search_reads_documented_response_shape(self):
+        # Shape of a /v1/youtube/search video per docs.scrapecreators.com:
+        # camelCase counts/dates and `channel` as an object.
+        def video(vid, published, views):
+            return {
+                "type": "video",
+                "id": vid,
+                "url": f"https://www.youtube.com/watch?v={vid}",
+                "title": f"Ghostty terminal review {vid}",
+                "thumbnail": "https://i.ytimg.com/vi/x/hqdefault.jpg",
+                "channel": {
+                    "id": "UCx", "title": "Terminal Weekly",
+                    "handle": "@terminalweekly", "thumbnail": "https://yt3.ggpht.com/x",
+                },
+                "viewCountText": f"{views:,} views",
+                "viewCountInt": views,
+                "publishedTimeText": "3 weeks ago",
+                "publishedTime": published,
+                "lengthText": "4:14",
+                "lengthSeconds": 254,
+            }
+
+        raw = [
+            video("in1", "2026-09-20T17:08:46.499Z", 14860),
+            video("in2", "2026-10-05T09:00:00.000Z", 462705),
+            video("old", "2017-03-01T12:00:00.000Z", 999999),
+        ]
+        with mock.patch.object(youtube_yt, "_sc_youtube_search", return_value=raw), \
+             mock.patch.object(youtube_yt, "_sc_fetch_transcript", return_value="transcript"):
+            out = youtube_yt.search_youtube_sc(
+                "Ghostty terminal", self.FROM, self.TO, token="dummy-key",
+                freshness_mode="balanced_recent",
+            )
+
+        items = out["items"]
+        self.assertEqual([i["video_id"] for i in items], ["in2", "in1"])
+        by_id = {i["video_id"]: i for i in items}
+        self.assertEqual(by_id["in1"]["date"], "2026-09-20")
+        self.assertEqual(by_id["in2"]["engagement"]["views"], 462705)
+        self.assertEqual(by_id["in1"]["channel_name"], "Terminal Weekly")
+        self.assertEqual(by_id["in1"]["duration"], 254)
+
+
+class TestYtdlpMetadataOnlyFlags(unittest.TestCase):
+    """yt-dlp calls never download media, so format errors must not fail them,
+    and search must not expand a channel card into every upload."""
+
+    def setUp(self):
+        youtube_yt.reset_search_cache()
+        self._env = mock.patch.dict(os.environ, {}, clear=False)
+        self._env.start()
+        os.environ.pop("LAST30DAYS_YOUTUBE_SSH_HOST", None)
+
+    def tearDown(self):
+        self._env.stop()
+        youtube_yt.reset_search_cache()
+
+    def _result(self, stdout=""):
+        from lib.subproc import SubprocResult
+        return SubprocResult(returncode=0, stdout=stdout, stderr="")
+
+    def _assert_search_flags(self, cmd):
+        self.assertIn("--ignore-no-formats-error", cmd)
+        idx = cmd.index("--compat-options")
+        self.assertEqual(cmd[idx + 1], "playlist-match-filter")
+        idx = cmd.index("--match-filters")
+        self.assertEqual(cmd[idx + 1], "ie_key!=?YoutubeTab")
+
+    def test_ytsearch_ignores_format_errors_and_skips_channels(self):
+        with mock.patch.object(youtube_yt, "is_ytdlp_installed", return_value=True), \
+             mock.patch.object(youtube_yt.subproc, "run_with_timeout",
+                               return_value=self._result()) as run_mock:
+            youtube_yt.search_youtube("openai", "2026-02-01", "2026-03-01")
+        self._assert_search_flags(run_mock.call_args_list[0].args[0])
+
+    def test_upload_date_search_ignores_format_errors_and_skips_channels(self):
+        with mock.patch.object(youtube_yt.subproc, "run_with_timeout",
+                               return_value=self._result()) as run_mock:
+            youtube_yt._search_recent_uploads("openai", 8, "EgIIBA%3D%3D", 30)
+        self._assert_search_flags(run_mock.call_args.args[0])
+
+    def test_transcript_ignores_format_errors(self):
+        with tempfile.TemporaryDirectory() as temp_dir, \
+             mock.patch.object(youtube_yt.subproc, "run_with_timeout",
+                               return_value=self._result()) as run_mock:
+            _write_transcript_fixture(temp_dir)
+            youtube_yt._fetch_transcript_ytdlp("abc123", temp_dir)
+        self.assertIn("--ignore-no-formats-error", run_mock.call_args_list[0].args[0])
+
+    def test_ssh_transcript_ignores_format_errors(self):
+        with mock.patch.object(youtube_yt, "_run_ytdlp",
+                               return_value=self._result("WEBVTT\n")) as run_mock:
+            youtube_yt._fetch_transcript_ytdlp_via_ssh("abc123", "macmini")
+        self.assertIn("--ignore-no-formats-error", run_mock.call_args.args[0][-1])
+
+    def test_comments_ignore_format_errors(self):
+        with mock.patch.object(youtube_yt, "is_ytdlp_installed", return_value=True), \
+             mock.patch.object(youtube_yt.subproc, "run_with_timeout",
+                               return_value=self._result("{}")) as run_mock:
+            youtube_yt._ytdlp_comments_result("abc123")
+        self.assertIn("--ignore-no-formats-error", run_mock.call_args.args[0])
+
+
+class TestYouTubeBlockDetection(unittest.TestCase):
+    def test_timeouts_do_not_trip_youtube_block(self):
+        block = youtube_yt._YouTubeBlock()
+        for detail in ("timed out after 30s", "Search timed out after 45s", "Read timed out"):
+            self.assertFalse(youtube_yt._is_youtube_bot_or_rate_limit(detail), detail)
+            block.note(detail)
+        self.assertFalse(block.tripped)
+
+        block.note("HTTP Error 429: Too Many Requests")
+        self.assertTrue(block.tripped)
 
 
 if __name__ == "__main__":

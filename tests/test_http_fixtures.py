@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 import pytest
 
 import last30days as cli
-from lib import http, pipeline, schema
+from lib import env, http, pipeline, schema
 
 
 def _response(body: str):
@@ -137,6 +137,13 @@ def test_is_secret_key_covers_credential_names_without_over_matching():
         assert http._is_secret_key(name), name
     for name in ("monkey", "handle", "identifier", "url", "title", "did"):
         assert not http._is_secret_key(name), name
+
+
+def test_reddit_session_cookie_var_is_redacted_as_secret():
+    assert http._is_secret_key(env.REDDIT_SESSION_COOKIE_VAR) is True
+    assert "dummy-cookie-secret" in http.config_secret_values(
+        {env.REDDIT_SESSION_COOKIE_VAR: "dummy-cookie-secret"}
+    )
 
 
 def test_aborted_recording_does_not_overwrite_existing_fixture(tmp_path):
@@ -297,7 +304,16 @@ def test_post_ranking_cli_enrichment_records_and_replays(
             {source: [item]}, topic="agents", depth="quick",
         )
 
-    assert enrichment_calls == [(["item-1"], expected_kwargs)]
+    assert len(enrichment_calls) == 1
+    recorded_ids, recorded_kwargs = enrichment_calls[0]
+    assert recorded_ids == ["item-1"]
+    if source == "digg":
+        assert recorded_kwargs["top_k"] == 3
+        assert isinstance(recorded_kwargs["deadline"], float)
+        assert recorded_kwargs["cancel"] is None
+        assert set(recorded_kwargs) == {"top_k", "deadline", "cancel"}
+    else:
+        assert recorded_kwargs == expected_kwargs
     assert len(recorded[source]) == 1
     assert recorded[source][0].metadata == expected_metadata
     replay_item = schema.SourceItem(
@@ -322,7 +338,7 @@ def test_post_ranking_cli_enrichment_records_and_replays(
 
     assert len(replayed[source]) == 1
     assert replayed[source][0].metadata == expected_metadata
-    assert enrichment_calls == [(["item-1"], expected_kwargs)]
+    assert len(enrichment_calls) == 1
 
 
 def test_youtube_fixtures_do_not_replay_across_comparison_entity_counts(tmp_path, monkeypatch):

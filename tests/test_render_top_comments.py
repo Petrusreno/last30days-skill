@@ -13,11 +13,13 @@ def _item(source, url, comments, container=None):
     return schema.SourceItem(
         item_id=f"i-{url}",
         source=source,
-        title="Post",
+        title="Kanye West post",
         body="",
         url=url,
         container=container,
-        metadata={"top_comments": comments} if comments else {},
+        metadata=(
+            {"top_comments": [{"depth": 0, **c} for c in comments]} if comments else {}
+        ),
     )
 
 
@@ -176,10 +178,48 @@ def test_author_score_and_subreddit_survive_a_duplicate_merge():
     (kept,) = fusion.collapse_duplicate_urls([first, second])
     assert kept is first
     assert kept.metadata["top_comments"] == [
-        {"author": "CappaccinoJay", "score": 1315, "excerpt": "Internet feelings vs reality."}
+        {"depth": 0, "author": "CappaccinoJay", "score": 1315, "excerpt": "Internet feelings vs reality."}
     ]
     line = _line(render._render_top_comments(_report(kept, TIKTOK)), "Internet feelings")
     assert "🟠 u/CappaccinoJay on r/hiphopheads · 1,315 upvotes" in line
+
+
+def test_distinct_comments_with_the_same_prefix_are_not_deduplicated():
+    prefix = "A shared opening deliberately longer than sixty characters so the old key collides."
+    first = _item(
+        "reddit",
+        "https://www.reddit.com/r/test/comments/first/thread/",
+        [{"author": "ada", "score": 10, "excerpt": prefix + " The first ending."}],
+        container="test",
+    )
+    second = _item(
+        "reddit",
+        "https://www.reddit.com/r/test/comments/second/thread/",
+        [{"author": "bob", "score": 10, "excerpt": prefix + " A different ending."}],
+        container="test",
+    )
+    lines = render._render_top_comments(_report(first, second))
+    quotes = [line for line in lines if line.startswith("- ")]
+    assert len(quotes) == 2
+    assert any("first ending" in line for line in quotes)
+    assert any("different ending" in line for line in quotes)
+
+
+def test_exact_duplicate_comments_still_collapse_across_items():
+    comment = {"author": "ada", "score": 10, "excerpt": "The same comment in two threads."}
+    first = _item(
+        "reddit",
+        "https://www.reddit.com/r/test/comments/first/thread/",
+        [comment],
+        container="test",
+    )
+    second = _item(
+        "reddit",
+        "https://www.reddit.com/r/test/comments/second/thread/",
+        [comment],
+        container="test",
+    )
+    assert render._render_top_comments(_report(first, second)) == []
 
 
 def test_merge_keeps_the_fuller_comment_list_with_its_authors():

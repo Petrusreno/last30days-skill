@@ -69,7 +69,7 @@ from concurrent.futures import Future
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
-from . import env, http, log, schema, subproc
+from . import env, health, http, log, schema, subproc
 
 CLI_BIN = "yahoo-finance-pp-cli"
 SOURCE = "yahoo_finance"
@@ -79,24 +79,17 @@ BENCHMARK_SYMBOL = "^GSPC"
 BENCHMARK_NAME = "S&P 500"
 TOP_MOVES = 3
 
-# Exchange labels the company resolver returns for US listings, case-folded.
 _US_EXCHANGES = frozenset({
     "nasdaq", "new york stock exchange", "nyse american", "nyse arca",
 })
 
-# ``company_source`` of a company found by ``backup_company``.
 BACKUP_SOURCE = "yahoo-backup"
 
-# ``ticker_source`` of a ticker the host passed with ``--ticker``.
 HOST_SOURCE = "host"
 MAX_HOST_TICKERS = 2
-# The symbol becomes a CLI argument, so it has to look like one: a letter or
-# digit first, never a dash.
 _HOST_SYMBOL = re.compile(r"[A-Z0-9][A-Z0-9.\-]{0,14}\Z")
 _HOST_TEXT_LIMIT = 80
 
-# Words dropped from the end of a company name before it is compared with the
-# topic. "publ" is what is left of "AB (publ)" and "the" of ", The".
 _DESIGNATORS = frozenset({
     "inc", "incorporated", "corp", "corporation", "co", "company", "ltd",
     "limited", "plc", "ag", "sa", "nv", "ab", "publ", "se", "holdings",
@@ -104,11 +97,6 @@ _DESIGNATORS = frozenset({
 })
 _SHARE_CLASSES = frozenset({"a", "b", "c"})
 
-# One fetch per symbol and window for the life of the process: the entities of
-# a comparison run on threads and each asks for the same S&P 500 window. The
-# lock guards the dict only. The thread that adds a key runs the CLI outside
-# the lock and the others wait on that key's future, so different symbols are
-# fetched at the same time.
 _fetch_lock = threading.Lock()
 _fetched: dict[tuple[str, str, str], Future] = {}
 
@@ -227,7 +215,6 @@ def backup_company(topic: str, config: dict[str, Any] | None = None) -> dict[str
         return {}
     if not equities:
         return {}
-    # Only the first equity: a later row is a guess among companies.
     symbol, name = equities[0]
     if not symbol or "." in symbol or not _same_company_name(topic, name):
         return {}
@@ -242,8 +229,6 @@ def _confirmed_symbol(company: dict[str, Any]) -> str | None:
     if ticker:
         if str(company.get("exchange") or "").casefold() in _US_EXCHANGES:
             return ticker
-        # The backup took this symbol from Yahoo itself and only without an
-        # exchange suffix, so it is already Yahoo's symbol.
         if company.get("company_source") == BACKUP_SOURCE:
             return ticker
         if not name:
@@ -287,7 +272,6 @@ def _fetch_window(symbol: str, range_from: str, range_to: str) -> dict[str, Any]
         try:
             pending.set_result(_fetch_window_uncached(symbol, range_from, range_to))
         except BaseException as exc:
-            # Whoever is waiting gets the error; the next request tries again.
             with _fetch_lock:
                 if _fetched.get(key) is pending:
                     del _fetched[key]
@@ -414,7 +398,6 @@ def _artifact(
         "range_to": range_to,
         **_summary(window["bars"]),
     }
-    # A US listing: quoted in dollars under a symbol with no exchange suffix.
     if window["currency"] == "USD" and "." not in symbol:
         benchmark = _fetch_window(BENCHMARK_SYMBOL, range_from, range_to)
         if "error" in benchmark or len(benchmark["bars"]) < 2 or not benchmark["bars"][0][1]:
@@ -484,7 +467,6 @@ def _check_host_ticker(symbol: str, company: str, range_from: str, range_to: str
     listed_as = f"{symbol} is {window['name'] or 'unnamed'}"
     if not equities:
         return {"reason": f"Yahoo lists no stock for {company!r}; {listed_as}"}
-    # Only the first equity, as everywhere else: a later row is a guess.
     first_symbol, first_name = equities[0]
     same_name = _name_key(first_name) and _name_key(first_name) == _name_key(window["name"])
     if first_symbol.upper() == symbol or same_name:
@@ -533,6 +515,19 @@ def _record_failure(report: schema.Report, error: str) -> None:
     )
 
 
+def _record_missing_cli(report: schema.Report) -> None:
+    """Say once that the host's tickers went unchecked for want of the helper,
+    with the command that installs it."""
+    detail = f"{CLI_BIN} is not on PATH; install: {health.pp_install_cmd('yahoo-finance')}"
+    _log(f"--ticker not checked: {detail}")
+    report.source_status[SOURCE] = schema.SourceOutcome(
+        source=SOURCE,
+        state=health.SKIPPED_UNCONFIGURED,
+        detail=detail,
+        attempted=False,
+    )
+
+
 def attach_host_tickers(
     report: schema.Report, pairs: list[dict[str, str]], config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -555,6 +550,8 @@ def attach_host_tickers(
         not_run = f"not checked: {SOURCE} is excluded"
     elif not _is_available():
         not_run = f"not checked: {CLI_BIN} is not on PATH"
+        if pairs:
+            _record_missing_cli(report)
     accepted: list[dict[str, Any]] = []
     rejected: list[dict[str, str]] = []
     errors: list[str] = []
@@ -568,8 +565,6 @@ def attach_host_tickers(
                     accepted.append(_artifact(
                         symbol, outcome["window"], range_from, report.range_to,
                         company=company, via_person=False,
-                        # Beside the ticker when the topic is not the company:
-                        # the person who leads it, a product, a subsidiary.
                         name_company=_name_key(company) != topic_key,
                     ))
                     continue

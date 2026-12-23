@@ -135,9 +135,15 @@ def test_every_careers_request_carries_a_short_timeout_and_the_lanes_deadline():
         jobs.search_jobs("Kanye West", WINDOW, {}, web_backend="none")
         jobs.search_jobs("Acme", WINDOW, {}, web_backend="none", site="https://www.acme.com")
 
-    assert len(seen) == 8
-    for url, kwargs in seen:
-        limit = jobs.PAGE_TIMEOUT_SECONDS if "acme.com" in url else jobs.GUESS_TIMEOUT_SECONDS
+    pages = [(url, kwargs) for url, kwargs in seen if not url.endswith("/robots.txt")]
+    # Six guessed pages for Kanye West; the known site's two pages and its
+    # careers. and jobs. hosts for Acme.
+    assert len(pages) == 10
+    for url, kwargs in pages:
+        limit = (
+            jobs.PAGE_TIMEOUT_SECONDS if url.startswith("https://www.acme.com/")
+            else jobs.GUESS_TIMEOUT_SECONDS
+        )
         assert kwargs["timeout"] == limit <= 8
         assert kwargs["retries"] == 1
         assert kwargs["deadline_monotonic"] is not None
@@ -215,7 +221,9 @@ def test_official_site_that_never_answers_is_asked_once_and_is_recorded():
             "Acme", WINDOW, {}, web_backend="none", site="https://www.acme.com",
         )
 
-    assert [url for url, _timeout in asked if "acme.com" in url] == ["https://www.acme.com/careers"]
+    assert [url for url, _timeout in asked if url.split("/")[2] == "www.acme.com"] == [
+        "https://www.acme.com/careers",
+    ]
     assert asked[0][1] <= jobs.PAGE_TIMEOUT_SECONDS
     assert items == []
     assert failures and all(failure.outcome_state == health.TIMEOUT for failure in failures)
@@ -271,29 +279,34 @@ OWN_SYSTEM = """
 
 
 def test_careers_site_with_no_supported_board_returns_quietly(capsys):
+    # A company whose site is in neither the company-board registry nor its
+    # list of unreadable job sites.
     fetched = []
 
     def page(url, **_kwargs):
         fetched.append(url)
-        return OWN_SYSTEM if "google.com" in url else None
+        return OWN_SYSTEM if "initech.com" in url else None
 
     with patch("lib.jobs.http.get_text", side_effect=page), \
             patch("lib.jobs.http.get", side_effect=_not_found), \
             http.capture_failures() as failures:
         items, artifact = jobs.search_jobs(
-            "Google", WINDOW, {}, web_backend="none", site="https://www.google.com",
+            "Initech", WINDOW, {}, web_backend="none", site="https://www.initech.com",
         )
 
-    assert fetched == [
-        "https://www.google.com/careers",
-        "https://www.google.com/about/careers/applications/jobs/results",
+    assert fetched[:2] == [
+        "https://www.initech.com/careers",
+        "https://www.initech.com/about/careers/applications/jobs/results",
     ]
+    # Then the site's careers. and jobs. hosts and its robots.txt files, for a
+    # board or a job sitemap; nothing off the site.
+    assert all(jobs._same_site(jobs._host(url), "initech.com") for url in fetched)
     assert items == []
     assert artifact["tier"] == "web"
     assert failures == []
     assert "_source_outcome" not in artifact
     assert "_source_outcome_detail" not in artifact
-    assert "[Jobs] no supported job board found for Google" in capsys.readouterr().err
+    assert "[Jobs] no supported job board found for Initech" in capsys.readouterr().err
 
 
 # --- The official site the run already knows ---
@@ -305,6 +318,16 @@ def test_official_site_reaches_the_jobs_lane_when_wikidata_named_no_company():
     }
     resolved = {"company": "Nvidia", "company_site": "https://www.nvidia.com/"}
     assert cli._company_for_jobs(resolved, None, "Nvidia", official_site="example.com") == resolved
+    # A Yahoo match after a failed Wikidata lookup names the company with no
+    # site; the official site the run knows is still the topic's.
+    yahoo = {"company": "Apple", "ticker": "AAPL"}
+    assert cli._company_for_jobs(yahoo, None, "Apple", official_site="apple.com") == {
+        **yahoo, "topic_site": "apple.com",
+    }
+    # A company that is not the topic (a person's company) never takes the
+    # person's site.
+    person = {"company": "Anduril"}
+    assert cli._company_for_jobs(person, None, "Palmer Luckey", official_site="palmerluckey.com") == person
 
     (_items, _artifact), _names, mock = _run_lane(
         "Disney", {"topic_site": "thewaltdisneycompany.com"}, lambda *_a, **_k: ([], {"tier": "web"}),
@@ -374,6 +397,21 @@ def test_first_host_company_with_a_board_ends_the_search():
     assert artifact["board_of"] == "Tesla"
 
 
+def test_a_host_company_whose_job_site_cannot_be_read_keeps_its_footer_line():
+    def search(name, *_args, **_kwargs):
+        if name == "Tesla":
+            return [], {"tier": "web", "job_site_unreadable": "Tesla"}
+        return [], {"tier": "web", "company": name}
+
+    (items, artifact), names, _mock = _run_lane(
+        "Elon Musk", {"host_companies": ["Tesla", "SpaceX"]}, search,
+    )
+    assert names == ["Elon Musk", "Tesla", "SpaceX"]
+    assert items == []
+    assert artifact["company"] == "Elon Musk"
+    assert artifact["job_site_unreadable"] == "Tesla"
+
+
 def test_host_companies_cut_off_by_the_budget_leave_the_reason_on_the_topics_result():
     outcome = {"state": health.TIMEOUT, "detail": "Tesla: jobs lane ran out of time", "attempted": True}
 
@@ -410,7 +448,7 @@ def test_real_lane_tries_the_second_company_inside_the_same_budget():
         def __exit__(self, *_exc):
             return False
 
-        def read(self):
+        def read(self, size=-1):
             return spacex
 
     def opener(req, timeout=None, **_kwargs):
@@ -453,7 +491,7 @@ def test_footer_and_digest_name_the_company_whose_board_it_is():
     assert render._jobs_board_footer_line(_report("Jensen Huang", nvidia)) == (
         "💼 Jobs at Nvidia: 2,000+ open roles"
     )
-    assert "- Board: SpaceX | greenhouse | 1,234 open roles" in "\n".join(render._render_jobs_digest(report))
+    assert "- Board: SpaceX | greenhouse | 1,234 open roles" in "\n".join(render._jobs_digest_block(report)[0])
     # The topic's own board keeps the line it always had.
     del board["board_of"]
     assert render._jobs_board_footer_line(report) == "💼 Jobs: 1,234 open roles │ 56 new in the L30"
@@ -690,9 +728,26 @@ def test_pipeline_adds_the_ranked_roles_to_the_boards_digest_and_drops_the_rows(
     assert len(roles) == 40
     assert bundle.jobs_board_rows == []
 
-    text = "\n".join(render._render_jobs_digest(_report("Waymo", bundle.artifacts["jobs"])))
+    text = "\n".join(render._jobs_digest_block(_report("Waymo", bundle.artifacts["jobs"]))[0])
     assert "- Roles listed: 40 of 60 distinct roles, the first 2 are the roles this run's own ranking" in text
     assert text.index("Engineer 58") < text.index("Role 0")
+
+
+def test_a_ranked_role_the_board_keeps_out_of_the_digest_stays_out():
+    rows = _waymo_board()
+    rows[58]["digest_excluded"] = True
+    eligible = [row for row in rows if not row.get("digest_excluded")]
+    digest = jobs_digest.build_digest(eligible, jobs_digest.select_roles(eligible))
+    board = {"tier": "ats", "provider": "apple", "company": "Waymo", "open_roles": 60,
+             "owned": True, "digest": digest}
+    bundle = schema.RetrievalBundle(artifacts={"jobs": board})
+    bundle.jobs_board_rows = rows
+    ranked = [_job_candidate(rows[index], 90 - index) for index in (58, 59)]
+
+    pipeline._add_ranked_roles_to_jobs_digest(bundle, ranked, None)
+
+    titles = [entry["title"] for entry in bundle.artifacts["jobs"]["digest"]["roles"]]
+    assert titles[0] == "Engineer 59" and "Engineer 58" not in titles
 
 
 def test_board_with_no_digest_gets_no_ranked_roles():

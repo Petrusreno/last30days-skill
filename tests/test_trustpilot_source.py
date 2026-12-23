@@ -237,7 +237,7 @@ def test_explicit_domain_used_verbatim(monkeypatch):
     out = trustpilot.search_trustpilot(
         "ThriftBooks", D1, D2, explicit_domain="www.thriftbooks.com")
     assert out["results"][0]["name"] == "ThriftBooks"
-    assert _info_args(calls)[0][2] == "www.thriftbooks.com"
+    assert _info_args(calls)[0][-2:] == ["--", "www.thriftbooks.com"]
     assert _search_args(calls) == []  # flag set -> no search call fires
 
 
@@ -249,14 +249,14 @@ def test_explicit_domain_bypasses_brand_gate(monkeypatch):
         "Stanley Steemer carpet cleaning", D1, D2,
         explicit_domain="stanleysteemer.com")
     assert len(out["results"]) == 1
-    assert _info_args(calls)[0][2] == "stanleysteemer.com"
+    assert _info_args(calls)[0][-2:] == ["--", "stanleysteemer.com"]
 
 
 def test_explicit_domain_beats_domain_shaped_topic(monkeypatch):
     calls = _capture_cli(monkeypatch, {"info": INFO_OK})
     trustpilot.search_trustpilot(
         "chownow.com", D1, D2, explicit_domain="www.thriftbooks.com")
-    assert _info_args(calls)[0][2] == "www.thriftbooks.com"
+    assert _info_args(calls)[0][-2:] == ["--", "www.thriftbooks.com"]
 
 
 def test_user_domain_is_verbatim_final_no_retry(monkeypatch):
@@ -280,8 +280,8 @@ def test_hint_domain_retries_via_search_on_miss(monkeypatch):
         explicit_domain="getthriftbooks.io", domain_is_hint=True)
     assert len(out["results"]) == 1
     infos = _info_args(calls)
-    assert infos[0][2] == "getthriftbooks.io"
-    assert infos[1][2] == "www.thriftbooks.com"
+    assert infos[0][-2:] == ["--", "getthriftbooks.io"]
+    assert infos[1][-2:] == ["--", "www.thriftbooks.com"]
 
 
 # ---- name -> domain search fallback ----
@@ -290,8 +290,8 @@ def test_bare_name_resolves_via_search(monkeypatch):
     calls = _capture_cli(monkeypatch, {"search": THRIFTBOOKS_HITS, "info": INFO_OK})
     out = trustpilot.search_trustpilot("ThriftBooks", D1, D2)
     assert len(out["results"]) == 1
-    assert _search_args(calls)[0][2] == "ThriftBooks"
-    assert _info_args(calls)[0][2] == "www.thriftbooks.com"
+    assert _search_args(calls)[0][-2:] == ["--", "ThriftBooks"]
+    assert _info_args(calls)[0][-2:] == ["--", "www.thriftbooks.com"]
 
 
 def test_ambiguous_hits_fall_back_to_topic(monkeypatch):
@@ -303,7 +303,7 @@ def test_ambiguous_hits_fall_back_to_topic(monkeypatch):
     ]}
     calls = _capture_cli(monkeypatch, {"search": hits, "info": INFO_OK})
     trustpilot.search_trustpilot("Mercury", D1, D2)
-    assert _info_args(calls)[0][2] == "Mercury"  # legacy fallback identifier
+    assert _info_args(calls)[0][-2:] == ["--", "Mercury"]  # legacy fallback identifier
 
 
 def test_review_count_never_overrides_name_mismatch(monkeypatch):
@@ -312,21 +312,62 @@ def test_review_count_never_overrides_name_mismatch(monkeypatch):
     ]}
     calls = _capture_cli(monkeypatch, {"search": hits, "info": INFO_OK})
     trustpilot.search_trustpilot("Bolt", D1, D2)
-    assert _info_args(calls)[0][2] == "Bolt"
+    assert _info_args(calls)[0][-2:] == ["--", "Bolt"]
+
+
+@pytest.mark.parametrize("order", [("North 東京", "North 北京"), ("North 北京", "North 東京")])
+def test_unicode_brands_keep_their_own_review_pages(monkeypatch, order):
+    domains = {"North 東京": "tokyo.example", "North 北京": "beijing.example"}
+    searches = []
+
+    def cli(cmd, timeout):
+        if cmd[1:3] == ["auth", "status"]:
+            return {"isFresh": True}
+        if cmd[1] == "search":
+            name = cmd[-1]
+            searches.append(name)
+            return {"hits": [{"displayName": name, "domain": domains[name]}]}
+        assert cmd[1] == "info"
+        return {"domain": cmd[-1], "reviewCount": 20}
+
+    monkeypatch.setattr(trustpilot, "_is_available", lambda: True)
+    monkeypatch.setattr(trustpilot, "_run_cli", cli)
+    for name in (*order, order[0]):
+        response = trustpilot.search_trustpilot(name, D1, D2)
+        item, = trustpilot.parse_trustpilot_response(response, query=name)
+        assert item["url"] == f"https://www.trustpilot.com/review/{domains[name]}"
+        assert item["id"] == domains[name]
+    assert searches == list(order)
+
+
+@pytest.mark.parametrize(("topic", "candidate", "matches"), [
+    ("North 北京", "North 東京", False),
+    ("東京", "東京", True),
+    ("Élan", "E\u0301lan", True),
+    ("Acme, INC.", "acme inc", True),
+    ("Acme Straße", "Acme Strasse", False),
+    ("Acme Ａ", "Acme A", False),
+    ("Acme क", "Acme कि", False),
+    ("Acme ★", "Acme ☆", False),
+    ("Acme A", "Acme А", False),  # Latin and Cyrillic A
+])
+def test_brand_name_match(topic, candidate, matches):
+    hit = {"displayName": candidate, "domain": "brand.example"}
+    assert trustpilot._select_search_hit(topic, [hit]) == (hit["domain"] if matches else None)
 
 
 def test_search_error_falls_back_to_topic(monkeypatch):
     calls = _capture_cli(monkeypatch, {"search": {"error": "boom"}, "info": INFO_OK})
     out = trustpilot.search_trustpilot("ChowNow", D1, D2)
     assert len(out["results"]) == 1
-    assert _info_args(calls)[0][2] == "ChowNow"
+    assert _info_args(calls)[0][-2:] == ["--", "ChowNow"]
 
 
 def test_domain_shaped_topic_never_searches(monkeypatch):
     calls = _capture_cli(monkeypatch, {"info": INFO_OK})
     trustpilot.search_trustpilot("chownow.com", D1, D2)
     assert _search_args(calls) == []
-    assert _info_args(calls)[0][2] == "chownow.com"
+    assert _info_args(calls)[0][-2:] == ["--", "chownow.com"]
 
 
 def test_search_cached_per_topic_not_per_process(monkeypatch):
@@ -402,7 +443,7 @@ def test_stale_session_skips_the_lane_with_the_sign_in_command(monkeypatch):
     # one `info --local` read of the CLI's cached record found nothing.
     assert _info_args(calls) == [] and _search_args(calls) == []
     assert [c[2] for c in calls if c[1] == "auth"] == ["status"]
-    assert _local_info_args(calls) == [["trustpilot-pp-cli", "info", "waymo.com", "--local", "--agent"]]
+    assert _local_info_args(calls) == [["trustpilot-pp-cli", "info", "--local", "--agent", "--", "waymo.com"]]
     assert out == {"results": [], "needs_session": True, "skipped": trustpilot.SESSION_NEEDED}
     assert "trustpilot-pp-cli auth login" in out["skipped"]
     assert "error" not in out
@@ -664,12 +705,21 @@ def test_doctor_record_says_when_trustpilot_cannot_run_now(monkeypatch):
         doctor, "_cli_gated_record",
         lambda config, cli, purpose: doctor._record(status=health.OK, requires=cli),
     )
+    # Without INCLUDE_SOURCES=trustpilot, doctor mirrors pipeline.available_sources() as opt-in.
+    optin = doctor._trustpilot_record({})
+    assert optin["status"] == "opt-in"
+    assert optin["tier"] == doctor.TIER_OFF
+
+    opted_in = {"INCLUDE_SOURCES": "trustpilot"}
     _capture_cli(monkeypatch, {"auth status": {"isFresh": False}, "doctor-tp": {"companies": 0}})
-    record = doctor._trustpilot_record({})
-    assert record["status"] == health.OK
+    record = doctor._trustpilot_record(opted_in)
+    assert record["status"] == health.DEGRADED
+    assert record["tier"] == doctor.TIER_WARN
     assert "cannot run now" in record["note"] and "never opens a browser" in record["note"]
     _capture_cli(monkeypatch, {"auth status": {"isFresh": False}, "doctor-tp": {"companies": 3}})
-    assert "3 cached company records" in doctor._trustpilot_record({})["note"]
+    cached = doctor._trustpilot_record(opted_in)
+    assert cached["status"] == health.OK
+    assert "3 cached company records" in cached["note"]
 
 
 def test_runbook_resolves_the_domain_only_when_trustpilot_can_run():
@@ -719,4 +769,17 @@ def test_live_record_keeps_the_current_date(monkeypatch):
 
     _capture_cli(monkeypatch, {"info": INFO_OK})
     out = trustpilot.search_trustpilot("Waymo", D1, D2, explicit_domain="waymo.com")
-    assert trustpilot.parse_trustpilot_response(out)[0]["date"] == dates.get_date_range(1)[0]
+    # get_date_range(1) is (yesterday, today); a live record is dated today.
+    assert trustpilot.parse_trustpilot_response(out)[0]["date"] == dates.get_date_range(1)[1]
+
+
+def test_normalize_name_uses_nfc_and_preserves_non_ascii_brand_distinctions():
+    # Canonically equivalent NFC and NFD accented forms fold identically.
+    assert trustpilot._normalize_name("Caf\u00e9") == trustpilot._normalize_name("Cafe\u0301") == "caf\u00e9"
+    # Full-width forms and ligatures stay distinct (NFC, not NFKC).
+    assert trustpilot._normalize_name("\uff21\uff22\uff23") != trustpilot._normalize_name("ABC")
+    assert trustpilot._normalize_name("\ufb01nance") != trustpilot._normalize_name("finance")
+    # Non-ASCII brand symbols are retained rather than stripped like ASCII punctuation.
+    assert trustpilot._normalize_name("Brand\u2605") != trustpilot._normalize_name("Brand")
+    assert trustpilot._normalize_name("Brand\u2122") != trustpilot._normalize_name("Brand")
+    assert trustpilot._normalize_name("My-Brand!") == "mybrand"

@@ -1,14 +1,17 @@
 # /last30days
 
-[English](README.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | العربية
+[English](README.md) | [Français](README.fr.md) | [Deutsch](README.de.md) | [Español](README.es.md) | [Português (Brasil)](README.pt-BR.md) | [日本語](README.ja.md) | [简体中文](README.zh-CN.md) | العربية | [فارسی](README.fa.md) | [Türkçe](README.tr.md) | [Tiếng Việt](README.vi.md) | [Русский](README.ru.md) | [Українська](README.uk.md) | [Bahasa Indonesia](README.id.md) | [한국어](README.ko.md)
 
 <p align="center">
-  <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days: البحث في أحاديث الناس وتفاعلهم باستخدام وكيل ذكاء اصطناعي" />
+  <img src="media/pr-assets/last30days-ad.gif" width="720" alt="last30days: محرك البحث الاجتماعي الوكيل رقم 1 الذي يبحث في أحاديث الناس وتفاعلهم" />
 </p>
 
 <p align="center">
   <a href="https://github.com/mvanhorn/last30days-skill">
     <img src="https://img.shields.io/badge/%231-Repository%20Of%20The%20Day-6f42c1?style=for-the-badge&logo=github&label=GITHUB%20TRENDING" alt="GitHub Trending #1 Repository Of The Day" />
+  </a>
+  <a href="https://github.com/mvanhorn/last30days-skill/stargazers">
+    <img src="https://img.shields.io/github/stars/mvanhorn/last30days-skill?style=for-the-badge&logo=github&label=STARS&color=f59e0b" alt="GitHub Stars" />
   </a>
   <br/>
   <a href="https://trendshift.io/repositories/21997" target="_blank">
@@ -20,9 +23,9 @@
   </a>
 </p>
 
-**محرك بحث يقوده وكيل ذكاء اصطناعي، ويستند ترتيب نتائجه إلى تصويت الناس وتفاعلهم، وحتى الأموال التي يضعونها وراء توقعاتهم**
+**محرك البحث الاجتماعي الوكيل رقم 1 — يرتّب النتائج حسب تصويت الناس، الإعجابات، المشاهدات، والأموال الحقيقية، لا المحررين.**
 
-تشرح هذه النسخة مسار العمل الحالي في الإصدار الثالث `v3`، أما المرجع المعتمد للأوامر وطريقة الإعداد الأحدث فهو [ملف المهارة](skills/last30days/SKILL.md)
+تشرح هذه النسخة مسار العمل الحالي في الإصدار الخامس `v5`، أما المرجع المعتمد للأوامر وطريقة الإعداد الأحدث فهو [ملف المهارة](skills/last30days/SKILL.md)
 
 **التثبيت على Claude Code (الخيار الموصى به، مع تحديثات عبر Marketplace):**
 
@@ -41,7 +44,7 @@ npx skills add mvanhorn/last30days-skill -g
 
 تجد طرقا أخرى للتثبيت، منها `claude.ai` وOpenClaw والتثبيت اليدوي، في [قسم التثبيت](#التثبيت)
 
-تعمل مصادر Reddit وHacker News وPolymarket وGitHub مباشرة دون إعداد مسبق، وعند التشغيل الأول يساعدك معالج الإعداد على إضافة X وYouTube وTikTok وarXiv وTechmeme ومصادر أخرى خلال نحو 30 ثانية
+تعمل مصادر Reddit وHacker News وPolymarket وGitHub مباشرة دون إعداد مسبق، وكذلك طلبات براءات الاختراع وصفحات التوظيف عندما يكون موضوعك شركة، وعند التشغيل الأول يساعدك معالج الإعداد على إضافة X وYouTube وTikTok وarXiv وTechmeme ومصادر أخرى خلال نحو 30 ثانية
 
 ---
 
@@ -77,33 +80,40 @@ npx skills add mvanhorn/last30days-skill -g
 
 | المصدر | ما الذي تبحث عنه المهارة؟ |
 |--------|---------------------------|
-| **Reddit** | آراء مباشرة وتعليقات مرتبة بأصوات التأييد، مع إمكانية البحث دون مفتاح API |
+| **Reddit** | آراء مباشرة وتعليقات مرتبة بأصوات التأييد، مع إمكانية البحث دون مفتاح API، وبموافقتك يمكنه أيضا البحث بحسابك الشخصي المسجل الدخول في Reddit للوصول إلى نقاشات أكثر ودرجات حية |
 | **X / Twitter** | ردود الفعل السريعة، وسلاسل المتخصصين، والنقاشات فور ظهور الخبر |
 | **YouTube** | تفريغ حلقات قد تبلغ 45 دقيقة والبحث داخلها عن خمس عبارات تستحق التوقف عندها |
 | **TikTok** | مقاطع صناع المحتوى، مثل فيديو وصل إلى 3.6 مليون شخص ويقدم زاوية قد لا تظهر في نتائج Google |
 | **Instagram Reels** | منظور صناع المحتوى ومؤشرات الثقافة البصرية مع نصوص الكلام المنطوق |
 | **Hacker News** | نقاشات المطورين، مثل موضوع حصل على 825 نقطة و899 تعليقا |
-| **Polymarket** | احتمالات مستمدة من أموال المشاركين، مثل توقع بنسبة 96% لمبيعات ألبوم وآخر بنسبة 4% لعملية استحواذ |
+| **Polymarket** | احتمالات مستمدة من أموال المشاركين، مثل توقع بنسبة 96% لمبيعات ألبوم وآخر بنسبة 4% لعملية استحواذ، ويعرض التقرير احتمالات السوق في سطر واحد تحت القصة التي تتعلق بها، مع مقدار تغيرها |
 | **GitHub** | نشاط الأشخاص عبر PRs والمستودعات والإصدارات، أو قضايا ومناقشات موضوع معين |
-| **Digg** | مجموعات أخبار من قسمي التقنية والذكاء الاصطناعي، مع اقتباسات من X ونسبتها إلى أصحابها، وتفعل تلقائيا عند توفر `digg-pp-cli` في `PATH` |
+| **Digg** | مجموعات أخبار من جميع موضوعات Digg (الذكاء الاصطناعي والتقنية والعالم والأعمال والرياضة والعلوم والألعاب والترفيه)، مرتبة حسب Digg Score، مع اقتباسات من X ونسبتها إلى أصحابها، وتفعل تلقائيا عند توفر `digg-pp-cli` في `PATH`، ويستمر الإصدار الأقدم من `digg-pp-cli` في العمل لكن على الذكاء الاصطناعي والتقنية فقط ومن دون درجات |
 | **arXiv** | أوراق بحثية حديثة ضمن الفترة المطلوبة، دون مفتاح API، ويتفعل عند توفر `arxiv-pp-cli` في `PATH` |
 | **Techmeme** | تغطية الأخبار التقنية ضمن نافذة البحث الزمنية، دون مفتاح API، ويتفعل عند توفر `techmeme-pp-cli` في `PATH` |
 | **Yahoo Finance** | قراءة السوق للشركة: تغيّر سعر السهم ضمن نافذة البحث الزمنية، إلى جانب مؤشر S&P 500 للشركات المدرجة في أمريكا، دون مفتاح API، ويظهر عندما يكون موضوعك شركة مدرجة أو من يقودها وعند توفر `yahoo-finance-pp-cli` في `PATH`، ويثبته معالج الإعداد في التشغيل الأول |
-| **LinkedIn** | منشورات ومقالات مهنية، مع إعطاء المقالات وزنا أعلى ضمن الإشارات |
+| **LinkedIn** | منشورات ومقالات مهنية، مع إعطاء المقالات وزنا أعلى ضمن الإشارات، ويعمل افتراضيا عند وجود مفتاح treg |
 | **Meta Ads** | إعلانات العلامات التجارية النشطة، والنصوص والعروض وأكواد الخصم والتفريغات الصوتية |
 | **StockTwits** | توجهات المتداولين، ويعمل تلقائيا عندما يكون البحث عن سهم أو عملة مشفرة |
 | **Threads** | محادثات صناع المحتوى والعلامات التجارية |
 | **Pinterest** | اكتشاف المنتجات والأفكار بصريا عبر الصور المحفوظة والتعليقات |
 | **Xiaohongshu (RED)** | إشارات من المحتوى الصيني حول أسلوب الحياة والمنتجات، ويطلب صراحة باستخدام `--search xhs` مع تشغيل `x-mcp` أو `xiaohongshu-mcp` محليا وتسجيل الدخول |
+| **Juejin** | مقالات مطورين صينيين عما صدر للتو، مرتبة حسب الإعجابات والتعليقات والحفظ والمشاهدات. فعّلها بـ`--search juejin` أو `INCLUDE_SOURCES=juejin`. مجانية ودون مفتاح API |
+| **V2EX** | منتدى المطورين الصيني: مواضيع وردود من أبرز الأقسام. فعّلها بـ`--search v2ex` أو `INCLUDE_SOURCES=v2ex`. مجانية ودون مفتاح API |
+| **Bilibili** | مقاطع فيديو. تفعيل اختياري دون مفتاح API · `--search bilibili` / `INCLUDE_SOURCES=bilibili` |
+| **Douyin** | فيديوهات قصيرة عبر DuckDuckGo وStartpage. تفعيل اختياري دون مفتاح API · `--search douyin` / `INCLUDE_SOURCES=douyin` |
+| **Weibo** | تدوينات قصيرة. تفعيل اختياري دون مفتاح API · `--search weibo` / `INCLUDE_SOURCES=weibo` |
+| **Zhihu** | أسئلة وإجابات ومقالات. تفعيل اختياري دون مفتاح API · `--search zhihu` / `INCLUDE_SOURCES=zhihu` |
 | **Bluesky** | منشورات شبكة AT Protocol الاجتماعية اللامركزية |
 | **Perplexity** | تلخيص عبر Agent API، مع بديل OpenRouter Sonar، ونتائج Search API الخام، وإمكانية طلب Deep Research صراحة |
 | **DEV Community (dev.to)** | مقالات المطورين وأبرز التعليقات عبر API عامة دون مفتاح، ويمكن تفعيلها بـ`--devto-tags` أو `--search devto` أو `INCLUDE_SOURCES=devto` |
 | **Truth Social** | البحث في المنشورات بعد توفير `TRUTHSOCIAL_TOKEN` |
 | **Telegram** | منشورات عامة من قنوات تحدد أسماءها مسبقا، ويحتاج إلى `SCRAPECREATORS_API_KEY` وقائمة قنوات، دون اكتشاف قنوات بالكلمات المفتاحية |
 | **Trustpilot** | تقييم الشركة وعدد المراجعات وملخص لآراء العملاء، عند توفر `trustpilot-pp-cli` وجلسة صالحة |
-| **Amazon** | تقييمات المنتجات وأسعارها ومراجعات العملاء، عند توثيق الدخول إلى `brightdata` CLI، مع احتساب الاستخدام من رصيد Bright Data |
+| **Amazon** | تقييمات المنتجات وأسعارها ومراجعات العملاء. مع مفتاح treg يعمل amazon.com لأسئلة المنتجات والتسوق، أما المتاجر الأخرى فتحتاج إلى `brightdata` CLI موثق وتستهلك رصيد Bright Data |
 | **DripStack** | نشرات مالية وتحليلات عبر API عامة دون مفتاح، مع تفعيلها بـ`--search dripstack` أو `INCLUDE_SOURCES=dripstack` |
-| **الوظائف وصفحات التوظيف** | إعلانات الوظائف العامة كمؤشر على أولويات الشركة، باستخدام `--hiring-signals` أو `--search jobs` أو خطة البحث |
+| **الوظائف وصفحات التوظيف** | ما توظف الشركة من أجله، مقروءا من صفحة التوظيف الخاصة بها (Workday وApple وAmazon وGoogle وMicrosoft وNetflix وOracle وغيرها)، ويقرأها تشغيل الشركة تلقائيا، وتتحول الوظائف التي تلمح إلى شيء لم يعلن بعد إلى Jobs Page Secret Signals، ويمكن أيضا اختيارها باستخدام `--hiring-signals` أو `--search jobs` أو خطة البحث |
+| **براءات الاختراع** | طلبات براءات الاختراع الأمريكية الجديدة لشركة ما كدليل على ما تبنيه قبل أن تطلقه. مجانية ودون مفتاح API. تظهر عندما يكون موضوعك شركة. ولا يصبح الطلب Patent Secret Signal إلا إذا كان غير معتاد للشركة أو يصف شيئا لم تطلقه أو تعلنه |
 | **الملفات المحلية** | ملفات Markdown والنصوص على جهازك، وملفات PDF عند توفر `pdftotext`، بعد تحديد `--corpus` أو `LAST30DAYS_CORPUS_DIRS` |
 | **الويب** | المقالات والتغطيات التحريرية والمقارنات، بوصفها مصدرا إضافيا ضمن البحث |
 
@@ -117,7 +127,7 @@ npx skills add mvanhorn/last30days-skill -g
 
 **التحضير لاجتماع:** `/last30days Peter Steinberger` يجمع أخبار انضمامه إلى فريق Codex في OpenAI، ونقاشه حول حظر Anthropic للوكلاء الخارجيين، و23 طلب PR بمعدل دمج 85%، وعمله على LobsterOS، ونقاش r/ClaudeCode الذي حصل فيه تعليق حول قيود استخدام OpenClaw على 227 صوت تأييد، وهي تفاصيل قد لا تجدها في ملف LinkedIn
 
-**قراءة إشارات التوظيف:** `/last30days Listen Labs --hiring-signals` يبحث في الوظائف المفتوحة وصفحات التوظيف، ثم يستشهد بها لتفسير المجالات التي يبدو أن الشركة تركز عليها، مثل أمن المؤسسات أو نجاح العملاء أو البنية التحتية، دون التعامل معها باعتبارها وعودا بخارطة منتجات مستقبلية
+**لمعرفة ما تبنيه الشركة قبل أن تطلقه:** `/last30days Apple` - رصد Jobs Page Secret Signal منصب مدير جديدا يختبر ما إذا كانت الطلبات تطلق معاملات تمر عبر واجهات API للشركاء والأنظمة المالية، وهو ما يبدو أشبه بضبط جودة لمساعد ينفذ عمليات الشراء. ورصد Patent Secret Signal طلبا لتغيير حالة جهاز بالنقر عليه في صورة محفوظة لغرفتك. ووضع Polymarket شركة Apple عند 91% لتكون أكبر شركة في العالم في نهاية العام. أما `/last30days Alphabet` فعثر على وظيفة مدير منتج لـ"YouTube Ads Agentic Buyflows"، وظهر في سطر سهمها هبوط بنسبة 17.6% خلال 30 يوما بينما تراجع مؤشر S&P 500 بنسبة 3.6%، وأسوأ يوم كان Oct 29 (-12.6%). وللحصول على تقرير توظيف فقط، أضف `--hiring-signals`
 
 **اكتشاف موضوع يستحق المتابعة مبكرا:** اسأل `/last30days what's exploding in AI agents?` لتنتقل المهارة إلى وضع الاكتشاف، وتراجع قوائم Reddit وأبرز قصص Hacker News ومحتوى Digg ومنشورات X عند توفر الوصول، ثم يختار الوكيل الموضوعات الجديرة بالمتابعة ويقترح زوايا لمقالات أو حلقات بودكاست، لتخرج بقائمة من 5 إلى 10 موضوعات مرتبة وفق سرعة انتشارها، مع أرقام من عدة مصادر وأمر متابعة جاهز لكل موضوع
 
@@ -133,6 +143,26 @@ npx skills add mvanhorn/last30days-skill -g
 
 ## ما الجديد؟
 
+صُمم الإصدار الخامس v5 لمهمتين: فحص منتج قبل شرائه، والبحث عن شخص وشركته قبل الاجتماع به. الأدلة الجديدة هي مراجعات Amazon وLinkedIn، وتُقرأ عبر treg:
+
+- قبل الشراء: اسأل عن منتج، وسيضيف التقرير تقييمات Amazon (amazon.com) وأسعاره والمراجعات المكتوبة إلى ما يقوله Reddit وYouTube وTikTok.
+- قبل الاجتماع: البحث عن شخص (`--employer` أو `--linkedin` أو `--email`) يقرأ ملفه على LinkedIn وسجله الوظيفي ومنشوراته الأخيرة، إلى جانب ما تفعله شركته.
+- تسجيل دخول واحد: يعرض الإعداد الأول `treg login --github --source last30days` (تسجيل الدخول عبر GitHub) بعد خطوة ScrapeCreators مباشرة. بهذا المفتاح يعمل LinkedIn افتراضيا، ولا يعمل Amazon إلا مع أسئلة المنتجات والتسوق.
+- التكلفة: تُحتسب الاستدعاءات من رصيد فريقك في treg. بأسعار الكتالوج تقريبا: من 0.001 إلى 0.004 دولار لكل بحث عن شخص في LinkedIn، ومن 0.002 إلى 0.004 دولار لكل بحث في منشورات LinkedIn، و0.0135 دولار لكل بحث عن منتج في Amazon، و0.00015 دولار لكل سحب مراجعات. تكفي 10 دولارات لنحو 2,500 بحث عن أشخاص، أو 650 إلى 700 استعلام Amazon بالعمق الافتراضي (بحث واحد وثلاث عمليات سحب مراجعات).
+- إذا كان لديك مفتاح treg بالفعل: يسألك أول تشغيل للإصدار v5 مرة واحدة. تُحفظ الإجابة في `TREG_DISCLOSURE` (`accepted` أو `declined`) داخل `~/.config/last30days/.env`، وعدّل هذا السطر لتغييرها. الرفض يُبقي سلوك الإصدار v4.
+- قبل الترقية: أصبح `EXCLUDE_SOURCES=linkedin` يوقف كل قراءة من LinkedIn عن الأشخاص، بما في ذلك عمليات البحث في Deepline.
+
+يقرأ الإصدار الرابع v4 ما تفعله الشركة قبل أن تعلنه، ويجعل كل تقرير أسهل في الاقتباس:
+
+- Patent Secret Signals: يقرأ تشغيل الشركة طلبات براءات الاختراع الأمريكية لذلك الشهر دون مفتاح، ولا يشير إلا إلى الطلبات غير المعتادة أو التي تصف شيئا لم يعلن بعد.
+- Jobs Page Secret Signals: يقرأ صفحة التوظيف الخاصة بالشركة ويشير إلى الوظائف التي تكشف ما هو قادم، ومنها فرق جديدة لم يغطها أحد بعد.
+- أسطر الاقتباس: أفضل تعليقات Reddit وX وYouTube وTikTok وInstagram تظهر في سطر مستقل تحت القصة التي تدعمها، مترجمة عند الحاجة، ويمكن أيضا اقتباس عبارة قيلت في فيديو.
+- سطر احتمالات Polymarket: سطر واحد تحت القصة التي يتعلق بها، مع مقدار تغير الاحتمالات.
+- سطر Yahoo Finance: سعر سهم الشركة المدرجة خلال آخر 30 يوما إلى جانب S&P 500، مع أكبر حركة في يوم واحد.
+- يعرف من تقصد: تتحول "Apple" تلقائيا إلى الشركة وموقعها ورمزها في البورصة.
+- Reddit بحسابك: بموافقتك يبحث Reddit بحسابك الشخصي المسجل الدخول.
+- يغطي Digg الآن كل الموضوعات، لا الذكاء الاصطناعي والتقنية فقط.
+
 راجع [أحدث إصدار منشور](https://github.com/mvanhorn/last30days-skill/releases/latest) لمعرفة النسخة الحالية، أو [سجل التغييرات](CHANGELOG.md) للتفاصيل حسب الإصدار، أما التغييرات التي لم تصدر بعد فتسجل في [changelog.d/](changelog.d/)
 
 تصف هذه الصفحة الكود الموجود حاليا في الفرع الأساسي، وقد تختلف بعض التفاصيل عن النسخة المثبتة لديك
@@ -143,10 +173,13 @@ npx skills add mvanhorn/last30days-skill -g
 |--------|--------------|---------|
 | **Claude Code** (موصى به) | `/plugin marketplace add mvanhorn/last30days-skill` | تلقائيا عبر Marketplace أو بالأمر `claude plugin update last30days@last30days-skill` |
 | **Grok** (xAI Build CLI) | `grok plugin marketplace add mvanhorn/last30days-skill` ثم `grok plugin install last30days` | `grok plugin update last30days` |
+| **Grok Bot** | [أضفه من سوق Grok Bot](https://x.ai/bot/marketplace/bots/last30days) | يديره السوق |
 | **Codex وCursor وCopilot وGemini CLI وأكثر من 50 بيئة [Agent Skills](https://agentskills.io)** | `npx skills add mvanhorn/last30days-skill -g` | `npx skills update last30days -g` |
 | **claude.ai** | [تحميل `last30days.skill`](https://github.com/mvanhorn/last30days-skill/releases/latest/download/last30days.skill) ورفعه من Customize > Skills > + > Create skill > Upload a skill | تحميل الإصدار الأحدث ورفعه مجددا |
 | **Claude Desktop** | [تحميل `.mcpb` المناسب لجهازك](https://github.com/mvanhorn/last30days-skill/releases/latest) وإضافته من Settings > Extensions | تحميل الحزمة الجديدة وإضافتها |
 | **OpenClaw** | `clawhub install last30days-official` | `clawhub update last30days-official` |
+
+لم يتحقق فريق المشروع بعد من طريقة لتثبيت المهارة في [**ChatGPT Work**](CONFIGURATION.md#chatgpt-work). أبلغ أحد المستخدمين عن خطأ HTTP 422 (`skill did not pass the safety scan`) عند رفع نسخة معدّلة من الإصدار v3.31.0. لا يزال السبب مجهولًا. اختر إحدى المنصات الواردة في الجدول أعلاه.
 
 ### Claude Code (موصى به)
 
@@ -185,7 +218,7 @@ grok plugin install last30days
 
 يتيح `--trust` تخطي تأكيد التثبيت، ويحدث الأمر `grok plugin update last30days` الإضافة لاحقا، ويستطيع Grok أيضا قراءة ملفات Claude Code للتوافق، بينما تعتمد طريقة Grok الأساسية على ملفات `.grok-plugin/`، وهي الطريقة المستخدمة في [سوق إضافات xAI](https://github.com/xai-org/plugin-marketplace)، ويبقى `npx skills add` خيارا صالحا عبر البيئات المختلفة
 
-أما على Grok Bot، فيبدأ البحث في X باستخدام أدوات البوت المدمجة ثم موصل X الخاص به، مع إمكان استخدام API الرسمية عبر `X_BEARER_TOKEN` كبديل
+أما على [Grok Bot](https://x.ai/bot/marketplace/bots/last30days)، حيث تثبت last30days من السوق، فيبدأ البحث في X باستخدام أدوات البوت المدمجة ثم موصل X الخاص به، مع إمكان استخدام API الرسمية عبر `X_BEARER_TOKEN` كبديل
 
 ### Codex وCursor وCopilot وGemini CLI وبقية بيئات Agent Skills
 
@@ -223,6 +256,10 @@ npx skills update -g
 ```
 
 يمكن عرض المهارات أو إزالتها باستخدام `npx skills list -g` و`npx skills remove last30days -g`
+
+### DeepSeek Harness
+
+يحمّل [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) المهارات من `~/.agents/skills` (أو `$DSH_AGENTS_HOME/skills` عند تعيينه). وهذا هو المكان الذي يضع فيه التثبيت العام `npx skills add mvanhorn/last30days-skill -g` مهارة last30days، لذلك يتعرّف عليها DSH دون أي إعداد إضافي. أعد تشغيل DSH بعد التثبيت.
 
 ### claude.ai (الويب)
 
@@ -265,9 +302,9 @@ git clone https://github.com/mvanhorn/last30days-skill.git
 ln -s "$(pwd)/last30days-skill/skills/last30days" ~/.claude/skills/last30days
 ```
 
-يحافظ الرابط الرمزي على اتصال النسخة المثبتة بملفات المشروع أثناء تعديلها، ولإنشاء ملف `.skill` من الكود المصدري المخصص لـ`claude.ai`، شغل `bash skills/last30days/scripts/build-skill.sh` للحصول على `dist/last30days.skill`
+يحافظ الرابط الرمزي على اتصال النسخة المثبتة بملفات المشروع أثناء تعديلها، ولإنشاء ملف `.skill` من الكود المصدري المخصص لـ`claude.ai`، شغل `bash skills/last30days/scripts/build-skill.sh` للحصول على `dist/last30days.skill`. على Windows، شغّل `py -3 -I scripts/build_skill.py` في PowerShell.
 
-تعمل مصادر Reddit وتعليقاته وHacker News وPolymarket وGitHub مباشرة، وعند أول استخدام يرشدك معالج الإعداد إلى بقية المصادر، ومنها أدوات arXiv وTechmeme المجانية
+تعمل مصادر Reddit وتعليقاته وHacker News وPolymarket وGitHub مباشرة، إلى جانب طلبات براءات الاختراع وصفحات التوظيف لموضوع شركة، وعند أول استخدام يرشدك معالج الإعداد إلى بقية المصادر، ومنها أدوات arXiv وTechmeme المجانية
 
 ## استخدم مفاتيح API الخاصة بك
 
@@ -275,12 +312,15 @@ ln -s "$(pwd)/last30days-skill/skills/last30days" ~/.claude/skills/last30days
 
 | المصادر | ما الذي تحتاج إليه؟ | التكلفة |
 |---------|---------------------|---------|
-| Reddit مع التعليقات وHN وPolymarket وGitHub وStockTwits | لا شيء | مجاني |
+| Reddit مع التعليقات وHN وPolymarket وGitHub وStockTwits وطلبات براءات الاختراع وصفحات التوظيف للشركات | لا شيء | مجاني |
 | arXiv وTechmeme وYahoo Finance | أدوات CLI مجانية يثبتها معالج الإعداد في التشغيل الأول | مجاني |
 | X / Twitter | `X_BEARER_TOKEN` لاستخدام API الرسمية للمنشورات الحديثة، عادة خلال نحو أسبوع ما لم يملك مشروعك وصولا إلى الأرشيف الكامل، ويعمل كبديل في Grok Bot بعد أدوات X المدمجة أو اختياريا في غيره عبر `LAST30DAYS_X_BACKEND=xapi`، أو يمكنك تسجيل الدخول إلى x.com في المتصفح أو توفير `XQUIK_API_KEY` أو `XAI_API_KEY` | رصيد API تابع لمشروع X الخاص بك، أو Cookies مجانية، أو تسعير المزود الآخر |
 | YouTube | `brew install yt-dlp` | مجاني |
 | Bluesky | كلمة مرور التطبيق من bsky.app | مجاني |
 | TikTok وInstagram وThreads وPinterest وLinkedIn وتعليقات YouTube | مفتاح ScrapeCreators | 10,000 استدعاء مجاني، ثم الدفع حسب الاستخدام |
+| Threads | بدون مفتاح ScrapeCreators · [Chrome / Chromium + (Playwright / `uv`)](CONFIGURATION.md#threads-official-api) · `INCLUDE_SOURCES=threads` | threads.com |
+| LinkedIn (المنشورات والأشخاص) + مراجعات Amazon (amazon.com) | مفتاح treg: يعرض الإعداد الأول `treg login --github --source last30days` | يُحتسب لكل استدعاء من رصيد فريقك في treg: نحو 0.001 إلى 0.004 دولار لكل بحث في LinkedIn، و0.0135 دولار لكل بحث في Amazon، و0.00015 دولار لكل سحب مراجعات |
+| TikTok (وInstagram بتغطية محدودة) دون مفتاح | `yt-dlp`، ويُستخدم عند عدم ضبط مفتاح ScrapeCreators؛ نتائج أقل ودون تعليقات | مجاني |
 | Xiaohongshu (RED) | تشغيل `x-mcp` أو `xiaohongshu-mcp` محليا مع جلسة دخول، ثم اختيار `--search xhs` أو `INCLUDE_SOURCES=xiaohongshu` في `.env`، وتفحص last30days العنوانين `http://localhost:18060` و`http://host.docker.internal:18060` تلقائيا، أو تستخدم `XIAOHONGSHU_API_BASE` لعنوان آخر | لا تحتاج إلى مفتاح API خاص بـlast30days، وتتوقف التكلفة على خدمة جلسة المتصفح المحلية |
 | DripStack | تفعيل `--search dripstack` أو `INCLUDE_SOURCES=dripstack` | API عامة مجانية دون مفتاح |
 | Perplexity Agent API وSearch API وDeep Research | مفتاح Perplexity أو OpenRouter كبديل Sonar | الدفع حسب الاستخدام، ويتيح المفتاح المباشر Agent API وDeep Research في الخلفية |
@@ -311,6 +351,8 @@ skills/last30days/scripts/setup-keychain.sh --delete XAI_API_KEY
 ## الإعدادات
 
 **أين تحفظ نتائج البحث؟** يستخدم `LAST30DAYS_MEMORY_DIR` المسار `~/Documents/Last30Days/` افتراضيا، وعلى Windows المسار `C:\Users\<you>\Documents\Last30Days\`، ويمكن تغييره عبر متغير البيئة أو `--save-dir <path>` في تشغيل محدد، كما يتيح `--output <file>` تحديد ملف نتيجة بعينه وفقا للصيغة التي تختارها باستخدام `--emit`، و`--save-suffix=<name>` لحفظ نسخ متعددة من الموضوع نفسه، وينتج كل تشغيل مع `--save-dir` ملفا بصيغة `<slug>-raw[-suffix].md`، ولرؤية عمليات الكتابة المخطط لها مسبقا استخدم `--preflight`
+
+**حفظ الملخص بعد كل دور.** تسجّل إضافة Claude Code خطاف `Stop` (`.claude-plugin/hooks.json`) يشغّل `scripts/capture_brief_hook.py` بعد كل دور. يعمل محليا فقط: عندما ينتهي الدور بملخص last30days مكتمل، يحفظ نسخة منه في `LAST30DAYS_MEMORY_DIR`، ولا يكتب شيئا في الأدوار الأخرى. اضبط `LAST30DAYS_AUTO_CAPTURE=off` لإيقافه. لا تحصل المضيفات الأخرى على هذا الخطاف إلا إذا شغّلت `setup --install-hooks`.
 
 **مخرجات منظمة للوكلاء والأتمتة:** اطلب من `/last30days` إخراج JSON للحصول على ملف تعريف الوكيل المستقر ذي الإصدار المحدد، وإذا كنت تستخدم السكربت مباشرة لأغراض التطوير أو الأتمتة فنفذ `python3 skills/last30days/scripts/last30days.py "AI coding agents" --emit=json`، وأضف `--json-profile=raw` فقط عندما تحتاج إلى بيانات `Report` الداخلية دون ترقيم إصدار، وتفاصيل الحقول في [مرجع تصدير JSON](docs/reference/json-export.md)
 
@@ -366,17 +408,23 @@ skills/last30days/scripts/setup-keychain.sh --delete XAI_API_KEY
 
 تعمل المهارة محليا بشكل افتراضي، ولا ترسل بيانات إلى الخارج إلا عبر واجهات البحث التي تستدعيها، مثل Reddit أو ScrapeCreators
 
-**إعادة ترتيب النتائج:** إذا أعددت مزود استدلال باستخدام `OPENAI_API_KEY` أو `XAI_API_KEY` أو `OPENROUTER_API_KEY` أو `GOOGLE_API_KEY` أو `GEMINI_API_KEY` أو `GOOGLE_GENAI_API_KEY`، يرسل المحرك موضوع البحث ومقتطفات المحتوى المسترجعة إلى المزود لتقييم الصلة، وهذا إجراء اختياري، وعند غياب مفاتيح الاستدلال يستخدم التقييم المحلي دون طلب خارجي لإعادة الترتيب، وتجد أولوية المزودين في [CONFIGURATION.md](CONFIGURATION.md)
+**treg:** مع مفتاح treg يستقبل treg (`treg.to`) استعلامات البحث، وفي البحث عن الأشخاص يستقبل الأسماء وجهات العمل ومعرّفات LinkedIn. تُحتسب الاستدعاءات من رصيد فريقك في treg. يجعل `TREG_DISCLOSURE=declined` في `~/.config/last30days/.env` تشغيل LinkedIn وAmazon بالتفعيل الصريح فقط، ويوقف `EXCLUDE_SOURCES=linkedin,amazon` الاثنين معا.
+
+**إعادة ترتيب النتائج:** في الوضع الافتراضي `auto`، يستخدم المحرك بيانات الاعتماد المتاحة لاختيار مزود استدلال، بما في ذلك المفاتيح الموروثة من الصدفة (`OPENAI_API_KEY` أو `XAI_API_KEY` أو `OPENROUTER_API_KEY` أو `GOOGLE_API_KEY` أو `GEMINI_API_KEY` أو `GOOGLE_GENAI_API_KEY`) حتى لو كانت مضبوطة لأداة أخرى. عند اختيار مزود، يرسل المحرك موضوع البحث والمقتطفات المختارة إليه لتقييم الصلة، وعند عدم توفر أي مزود استدلال يبقى التقييم محليًا. راجع [أولوية مزودي الاستدلال](CONFIGURATION.md#reasoning-provider-priority) لمعرفة ترتيب الاختيار وكيفية إبقاء إعادة الترتيب محلية.
 
 **التخزين المحلي:** إذا ضبطت `LAST30DAYS_STORE=1`، تحفظ النتائج في قاعدة SQLite باسم `research.db` داخل مجلد الحفظ الفعلي، مع أولوية `--save-dir` على `LAST30DAYS_MEMORY_DIR`، وإن لم يحدد مجلد للحفظ فالموقع هو `~/.local/share/last30days/research.db`، وتفعيل التخزين لا يرفع قاعدة البيانات إلى خدمة بعيدة، وتشرح [CONFIGURATION.md](CONFIGURATION.md#--store-flag) كيفية الاحتفاظ بالبيانات وحذفها بعد إيقاف العمليات التي تستخدم القاعدة
 
+**فحص نجمة GitHub.** تحسب التشغيلات التفاعلية المؤهلة عداداً محلياً في `~/.config/last30days/star-prompt.json` منذ التشغيل الأول. في التشغيل الخامس أو أكثر خلال يومين أو أكثر، إذا كان `gh` مسجلاً بحساب `github.com` شخصي، يُجري المحرك فحصاً واحداً للقراءة فقط `GET /user/starred/mvanhorn/last30days-skill` (دون إرسال أي مواضيع أو بيانات بحث) لتخطي الحسابات التي منحت نجمة بالفعل؛ وإلا يعرض رابط المستودع مرة واحدة. لا يعمل `--star-repo` إلا بعد موافقة صريحة. عيّن `LAST30DAYS_NO_STAR_PROMPT=1` أو `DO_NOT_TRACK=1` أو شغّل `--dismiss-star-prompt` للتعطيل.
+
 ## سجل النجوم على GitHub
 
-<a href="https://star-history.dera.page/#mvanhorn/last30days-skill&Date">
+إذا وفّر لك `/last30days` وقت البحث، <a href="https://github.com/mvanhorn/last30days-skill/stargazers">امنح المستودع نجمة على GitHub</a> لمساعدة المطورين الآخرين على اكتشافه.
+
+<a href="https://github.com/mvanhorn/last30days-skill/stargazers">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=mvanhorn/last30days-skill&type=Date&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://star-history.dera.page/svg?repos=mvanhorn/last30days-skill&type=Date" />
-    <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=mvanhorn/last30days-skill&type=Date" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/mvanhorn/last30days-skill/star-history-assets/star-history-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/mvanhorn/last30days-skill/star-history-assets/star-history-light.svg" />
+    <img alt="Star History Chart" src="https://raw.githubusercontent.com/mvanhorn/last30days-skill/star-history-assets/star-history-light.svg" />
   </picture>
 </a>
 

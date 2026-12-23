@@ -153,7 +153,8 @@ class TestArchiveSharedAcrossSubqueries:
     def test_comment_lookup_is_shared_and_retried(self):
         comment = {"author": "reader", "body": "worth reading", "score": 7,
                    "permalink": "/r/elonmusk/comments/abc/x/c1/", "created_utc": 1794268800}
-        answers = iter([http.HTTPError(SLOW_DOWN, status_code=422), {"data": [comment]}])
+        answers = iter([http.HTTPError(SLOW_DOWN, status_code=422),
+                        {"data": [{"kind": "t1", "data": comment}]}])
 
         def get(_url, **_kwargs):
             answer = next(answers)
@@ -184,7 +185,7 @@ class TestArchiveSharedAcrossSubqueries:
              mock.patch.object(reddit_arctic.time, "sleep"):
             reddit_arctic.fetch_listings(["elonmusk"], from_date="2026-10-12", to_date="2026-11-11")
 
-        assert asked == ["2026-11-11", "2026-11-05"]
+        assert asked == ["2026-11-12", "2026-11-05"]
 
 
 class BlockedSearch:
@@ -287,7 +288,7 @@ class TestLaneReturnsWhatItHasInsideItsBudget:
     def test_enrichment_wait_is_capped_by_the_lane_deadline(self):
         release = threading.Event()
 
-        def slow_comments(_url, deadline=None):
+        def slow_comments(_url, deadline=None, post_author=None):
             release.wait(5)
             return {"top_comments": [], "comment_insights": [], "num_comments": None}
 
@@ -318,8 +319,10 @@ class TestLaneReturnsWhatItHasInsideItsBudget:
 
 
 def test_lane_that_starts_with_no_budget_is_a_timeout_not_no_results():
+    # Under proportional return-margin scaling, < ~2.35s remaining leaves
+    # under MIN_STAGE_SECONDS (2s) for the free lane.
     with mock.patch("lib.reddit_public.search_reddit_public", return_value=[]):
-        items, artifact = _stream({"_research_deadline": time.monotonic() + 5})
+        items, artifact = _stream({"_research_deadline": time.monotonic() + 1.5})
 
     assert items == []
     assert artifact["_source_outcome"]["state"] == health.TIMEOUT
@@ -348,22 +351,38 @@ def _stream(config):
     )
 
 
-class TestBlockedSearchIsReportedAsPartial:
-    def test_listing_only_threads_mark_reddit_partial(self):
-        def public(*_args, **_kwargs):
-            reddit_search._failed_reason = "HTTP 403: Blocked"
-            return [_post("a"), {**_post("b"), "top_comments": [{"author": "x"}]}]
+class TestBlockedSearchIsAServedPathDetail:
+    """A refused site search is one path failing while the others serve: the
+    source stays ok and the detail names what served (R17, R21)."""
 
-        with mock.patch("lib.reddit_public.search_reddit_public", side_effect=public):
-            items, artifact = _stream({})
+    def test_listing_threads_with_search_blocked_stay_ok(self, blocked_search):
+        listing = [_post("a"), _post("b")]
+        limited: set = set()
+        with mock.patch.object(reddit_keyless.reddit_listing, "fetch_listings", return_value=listing), \
+             mock.patch.object(reddit_keyless.reddit_arctic, "fetch_listings", return_value=[]), \
+             mock.patch.object(reddit_keyless.reddit_arctic, "fetch_scores", return_value={}), \
+             mock.patch.object(reddit_keyless.reddit_shreddit, "fetch_comments", return_value={}), \
+             mock.patch.object(reddit_search, "MAX_WORKERS", 1):
+            items, artifact = pipeline._retrieve_stream(
+                topic="Elon Musk",
+                subquery=schema.SubQuery(
+                    label="primary", search_query="Elon Musk", ranking_query="Elon Musk",
+                    sources=["reddit"],
+                ),
+                source="reddit", config={}, depth="quick",
+                date_range=("2026-10-12", "2026-11-11"),
+                subreddits=["elonmusk"],
+                runtime=schema.ProviderRuntime(
+                    reasoning_provider="mock", planner_model="mock", rerank_model="mock",
+                ),
+                mock=False, rate_limited_sources=limited,
+            )
 
         assert len(items) == 2
-        outcome = artifact["_source_outcome"]
-        assert outcome["state"] == health.PARTIAL
-        assert outcome["detail"] == (
-            "Reddit site search was blocked (HTTP 403: Blocked); threads come from "
-            "subreddit listings only"
-        )
+        assert "_source_outcome" not in artifact
+        assert artifact["_source_outcome_detail"] == "listing served 2; search blocked"
+        assert artifact.get("_source_outcome_detail_state") is None
+        assert "reddit" not in limited
 
     def test_working_search_leaves_reddit_ok(self):
         with mock.patch("lib.reddit_public.search_reddit_public", return_value=[_post("a")]):
@@ -450,12 +469,23 @@ class TestBackfillRunsWhenFreeResultIsThin:
             - pipeline.REDDIT_SC_BACKFILL_RESERVE_SECONDS
         ]
 
-    def test_free_path_that_timed_out_with_nothing_is_backfilled(self, capsys):
-        # 60s left: past the free lane's deadline (65s before the end), with
-        # room for the backfill.
-        config = {**KEY, "_research_deadline": time.monotonic() + 60}
+    def test_free_path_that_timed_out_with_nothing_is_backfilled(self, capsys, monkeypatch):
+        # 60s left gives the free lane 30s and reserves 21s+9s for backfill;
+        # simulate the free lane spending its 30s share without finding threads,
+        # leaving room for ScrapeCreators backfill before the research deadline.
+        now = [1000.0]
+        monkeypatch.setattr(pipeline.time, "monotonic", lambda: now[0])
+        monkeypatch.setattr(reddit_keyless.time, "monotonic", lambda: now[0])
 
-        items, _artifact, sc = self._run(config, [], sc_items=[_sc_item("z")])
+        def exhausted_free(*_args, **_kwargs):
+            now[0] += 30.0
+            return []
+
+        config = {**KEY, "_research_deadline": now[0] + 60.0}
+        with mock.patch("lib.reddit_public.search_reddit_public", side_effect=exhausted_free), \
+             mock.patch("lib.reddit.search_and_enrich", return_value={"raw": 1}) as sc, \
+             mock.patch("lib.reddit.parse_reddit_response", return_value=[_sc_item("z")]):
+            items, _artifact = _stream(config)
 
         sc.assert_called_once()
         assert [item["title"] for item in items] == ["Elon Musk z"]
@@ -503,7 +533,7 @@ def _kept(pid, num_comments=9, top_comments=None):
     )
 
 
-def _comments_for(url, deadline=None):
+def _comments_for(url, deadline=None, post_author=None):
     pid = url.rstrip("/").split("/")[-2]
     return {
         "top_comments": [{
@@ -561,7 +591,7 @@ class TestKeptThreadsGetTheirTopComments:
         release = threading.Event()
         monkeypatch.setattr(reddit_keyless, "FINAL_ENRICH_BUDGET", 2.2)
 
-        def fetch(url, deadline=None):
+        def fetch(url, deadline=None, post_author=None):
             if url.endswith("/slow/x/"):
                 release.wait(5)
             return _comments_for(url)
@@ -606,7 +636,7 @@ class TestLaneDeadlineIsHard:
 
         with mock.patch.object(reddit_keyless.reddit_listing, "fetch_listings", side_effect=slow_listing), \
              mock.patch.object(reddit_keyless.reddit_arctic, "fetch_listings") as archive:
-            posts = reddit_keyless._scored_listings(["elonmusk"], deadline=deadline)
+            posts, _state = reddit_keyless._scored_listings_with_state(["elonmusk"], deadline=deadline)
 
         archive.assert_not_called()
         assert [post["metadata"]["post_id"] for post in posts] == ["a", "b"]
@@ -685,7 +715,7 @@ class TestStagesReturnPartialResultsBeforeTheWait:
         with mock.patch.object(reddit_keyless.reddit_listing, "fetch_listings", return_value=[]), \
              mock.patch.object(reddit_arctic.http, "get", side_effect=get), \
              mock.patch.object(reddit_arctic, "PACE_SECONDS", 0):
-            posts = reddit_keyless._scored_listings(
+            posts, _state = reddit_keyless._scored_listings_with_state(
                 ["elonmusk"], from_date="2026-10-12", to_date="2026-11-11",
                 deadline=time.monotonic() + 5,
             )
@@ -704,7 +734,7 @@ class TestStagesReturnPartialResultsBeforeTheWait:
         try:
             with mock.patch.object(reddit_keyless.reddit_listing, "_fetch_one", side_effect=fetch_one), \
                  mock.patch.object(reddit_keyless.reddit_arctic, "fetch_listings", return_value=[]):
-                posts = reddit_keyless._scored_listings(
+                posts, _state = reddit_keyless._scored_listings_with_state(
                     ["elonmusk"], sorts=["top", "hot"], deadline=time.monotonic() + 5,
                 )
         finally:
@@ -715,7 +745,7 @@ class TestStagesReturnPartialResultsBeforeTheWait:
     def test_site_search_with_a_targeted_sub_returns_its_posts(self):
         release = threading.Event()
 
-        def stream(query, time_filter, pages, subreddit=None):
+        def stream(query, time_filter, pages, subreddit=None, deadline=None, collector=None):
             if subreddit is None:
                 release.wait(10)
                 return []

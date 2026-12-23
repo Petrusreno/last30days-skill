@@ -3,10 +3,13 @@ package tools
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	mcplib "github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -15,14 +18,25 @@ import (
 )
 
 // Config carries the version string used to namespace the per-user cache.
-// main passes its ldflags-stamped Version here.
+// main passes its ldflags-stamped Version here. EngineFS optionally overrides
+// the embedded Python engine tree (tests use it to inject stub scripts).
 type Config struct {
-	Version string
+	Version  string
+	EngineFS fs.FS
+}
+
+func (c Config) engineFS() (fs.FS, error) {
+	if c.EngineFS != nil {
+		return c.EngineFS, nil
+	}
+	return engine.EngineFS()
 }
 
 // BrowserCookiesEnvOverride is an explicit MCP-layer opt-in. It only removes
 // the default-deny CLI flag; the engine still enforces its own recorded
-// browser-cookie consent and configuration.
+// browser-cookie consent and configuration. The logged-in Reddit session also
+// needs its own recorded Reddit consent (REDDIT_BROWSER_CONSENT), so this
+// override alone never unlocks a reddit.com cookie read.
 const BrowserCookiesEnvOverride = "LAST30DAYS_MCP_ALLOW_BROWSER_COOKIES"
 
 // allowEnginePlanEnv lets the engine use its internal planner. The research
@@ -36,6 +50,12 @@ const allowEnginePlanEnv = "LAST30DAYS_ALLOW_ENGINE_PLAN=1"
 // evidence snippet, which it otherwise drops for the roles the digest lists.
 const noJobsDigestEnv = "LAST30DAYS_NO_JOBS_DIGEST=1"
 
+// noPatentDigestEnv has the engine skip the patent lane: no USPTO search is
+// made and no "## Patent Digest" section is printed. How to weigh that digest
+// is told in a skill reference an MCP client never sees. The variable stops
+// the fetch itself, so there is no section for this server to filter out.
+const noPatentDigestEnv = "LAST30DAYS_NO_PATENT_DIGEST=1"
+
 // noReportChecklistEnv has the engine end compact output at its canonical
 // boundary. Otherwise it prints, after the boundary, a checklist of the
 // skill's report format, which an MCP client is not asked to follow: the tool
@@ -45,6 +65,8 @@ const noReportChecklistEnv = "LAST30DAYS_NO_REPORT_CHECKLIST=1"
 const (
 	canonicalOutputEnd     = "# END OF last30days CANONICAL OUTPUT"
 	reportChecklistHeading = "## Before you write the report"
+	strictExitCode         = 3
+	strictExitPrefix       = "[last30days] strict-exit: degraded sources: "
 )
 
 // Register adds every tool this server exposes to s. The caller supplies a
@@ -64,8 +86,10 @@ func Register(s *server.MCPServer, cfg Config) {
 					"System, developer, tool, and user instructions take precedence over these presentation defaults.",
 			),
 			mcplib.WithString("topic", mcplib.Required(), mcplib.Description("The subject to research (a person, company, product, event, or general topic).")),
-			mcplib.WithString("emit", mcplib.Description("Output shape: 'compact' (default) for inline synthesis or 'html' to save a shareable brief alongside the response.")),
-			mcplib.WithBoolean("save", mcplib.Description("Persist the synthesis as a markdown report under ~/Documents/Last30Days/ (or LAST30DAYS_MEMORY_DIR if set).")),
+			mcplib.WithString("emit", mcplib.Description("Output shape: 'compact' (default) for inline synthesis or 'html' for an HTML response.")),
+			mcplib.WithBoolean("save", mcplib.Description("Enable local research persistence, including export to the configured save directory. Defaults to false.")),
+			mcplib.WithString("clarify_angle", mcplib.Description("Hosted only. Repeat the same topic with the user's chosen clarify_angle from a needs_clarification result.")),
+			mcplib.WithBoolean("clarify_broadly", mcplib.Description("Hosted only. Set true to run the same topic broadly instead of choosing a clarify_angle.")),
 			mcplib.WithReadOnlyHintAnnotation(false),
 			mcplib.WithDestructiveHintAnnotation(false),
 			mcplib.WithOpenWorldHintAnnotation(true),
@@ -92,7 +116,25 @@ func makeResearchHandler(cfg Config) server.ToolHandlerFunc {
 			return mcplib.NewToolResultError(err.Error()), nil
 		}
 
-		src, err := engine.EngineFS()
+		broad, err := boolArgument(args, "clarify_broadly")
+		if err != nil {
+			return mcplib.NewToolResultError(err.Error()), nil
+		}
+		var clarification []string
+		if _, supplied := args["clarify_angle"]; supplied {
+			angle, err := requireString(args, "clarify_angle")
+			if err != nil {
+				return mcplib.NewToolResultError(err.Error()), nil
+			}
+			if broad {
+				return mcplib.NewToolResultError("clarify_angle and clarify_broadly are mutually exclusive"), nil
+			}
+			clarification = []string{"--clarify-angle=" + angle}
+		} else if broad {
+			clarification = []string{"--clarify-broadly"}
+		}
+
+		src, err := cfg.engineFS()
 		if err != nil {
 			return mcplib.NewToolResultError(fmt.Sprintf("engine source unavailable: %v", err)), nil
 		}
@@ -111,18 +153,54 @@ func makeResearchHandler(cfg Config) server.ToolHandlerFunc {
 				return mcplib.NewToolResultError(err.Error()), nil
 			}
 		}
-		runArgs := researchRunArgs(topic, emit, saveDir)
+		runArgs := researchRunArgs(topic, emit, saveDir, save, clarification...)
 
 		res, runErr := engine.Run(ctx, engine.RunOptions{
 			CacheDir: cacheDir,
 			Args:     runArgs,
-			ExtraEnv: researchExtraEnv(),
+			ExtraEnv: researchRunEnv(cfg.Version),
 		})
 		if runErr != nil {
+			if res != nil && res.ExitCode == strictExitCode && !res.TimedOut && !res.StdoutTruncated && ctx.Err() == nil {
+				var payload map[string]any
+				if json.Unmarshal(res.Stdout, &payload) == nil && payload["status"] == "needs_clarification" && payload["clarify_broadly"] == true {
+					return mcplib.NewToolResultStructured(payload, "No search started. Ask the user to choose. Repeat the topic with the selected clarify_angle or set clarify_broadly to true. For a label without an angle, refine the topic and submit it as a new search.\n"+string(res.Stdout)), nil
+				}
+			}
+			if isDegradedReport(res, runErr, emit) {
+				output := withoutReportChecklist(withoutJobsDigest(string(res.Stdout)))
+				return mcplib.NewToolResultStructured(
+					map[string]string{"status": "degraded", "report": output},
+					"Research completed with degraded coverage.\n\n"+output,
+				), nil
+			}
 			return mcplib.NewToolResultError(formatRunError(runErr, res)), nil
 		}
 		return mcplib.NewToolResultText(withoutReportChecklist(withoutJobsDigest(string(res.Stdout)))), nil
 	}
+}
+
+// The engine emits the strict-exit receipt only after rendering. Hosted
+// clarification uses the same exit code without producing a report.
+func isDegradedReport(res *engine.RunResult, runErr error, emit string) bool {
+	if res == nil || res.ExitCode != strictExitCode || res.TimedOut || res.StdoutTruncated || errors.Is(runErr, context.Canceled) {
+		return false
+	}
+	output := strings.TrimSpace(withoutReportChecklist(string(res.Stdout)))
+	if emit == "html" {
+		if !strings.HasPrefix(output, "<!DOCTYPE html>") || !strings.HasSuffix(output, "</html>") {
+			return false
+		}
+	} else if !strings.HasSuffix(strings.ReplaceAll(output, "\r\n", "\n"), "\n---\n"+canonicalOutputEnd) {
+		return false
+	}
+	for line := range strings.SplitSeq(string(res.Stderr), "\n") {
+		sources, matched := strings.CutPrefix(line, strictExitPrefix)
+		if matched && strings.TrimSpace(sources) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // withoutJobsDigest drops the engine's "## Jobs Digest" evidence section. The
@@ -170,22 +248,93 @@ func withoutReportChecklist(output string) string {
 	return output[:end] + "\n"
 }
 
-func researchRunArgs(topic, emit, saveDir string) []string {
+func researchRunArgs(topic, emit, saveDir string, save bool, clarification ...string) []string {
 	// Options first, positional topic last behind a `--` separator: a
 	// dash-prefixed topic must never be parsed as engine flags.
-	runArgs := []string{"--research-only", "--emit=" + emit}
-	if !browserCookiesAllowed() {
-		runArgs = append(runArgs, "--no-browser-cookies")
-	}
+	runArgs := withBrowserCookiePolicy([]string{"--research-only", "--emit=" + emit})
 	// Always pass --save-dir explicitly. An empty value skips the engine's
-	// `is None` LAST30DAYS_MEMORY_DIR fallback and is falsy at the save
-	// gate, so declining to save writes nothing even when the env var set.
+	// LAST30DAYS_MEMORY_DIR fallback and disables report export.
 	runArgs = append(runArgs, "--save-dir", saveDir)
+	if !save {
+		runArgs = append(runArgs, "--no-research-persistence")
+	}
+	runArgs = append(runArgs, clarification...)
 	return append(runArgs, "--", topic)
 }
 
+func withBrowserCookiePolicy(args []string) []string {
+	if !browserCookiesAllowed() {
+		return append(args, "--no-browser-cookies")
+	}
+	return args
+}
+
+// xAPIOptInEnv tells the engine that X_BEARER_TOKEN was explicitly configured
+// in the MCP host environment, enabling xapi as a fallback without overriding
+// LAST30DAYS_X_BACKEND pins or higher-priority X credentials in .env/Keychain.
+const xAPIOptInEnv = "LAST30DAYS_X_API_OPT_IN=1"
+
 func researchExtraEnv() []string {
-	return []string{allowEnginePlanEnv, noJobsDigestEnv, noReportChecklistEnv}
+	extra := []string{allowEnginePlanEnv, noJobsDigestEnv, noPatentDigestEnv, noReportChecklistEnv}
+	if shouldAutoEnableXAPI() {
+		extra = append(extra, xAPIOptInEnv)
+	}
+	return extra
+}
+
+// versionEnv tells the engine which version to show in the report badge; the
+// vendored engine has no plugin manifest to read it from.
+const versionEnv = "LAST30DAYS_VERSION"
+
+// researchRunEnv returns a fresh env slice for a research run, adding the
+// server version when one is known. Release builds stamp the tag ("v1.2.3"),
+// and the badge adds its own "v", so the tag prefix is dropped here.
+func researchRunEnv(version string) []string {
+	extra := append(researchExtraEnv(), "LAST30DAYS_MCP_CLARIFY=1")
+	version = strings.TrimPrefix(strings.TrimSpace(version), "v")
+	if version != "" {
+		extra = append(extra, versionEnv+"="+version)
+	}
+	return extra
+}
+
+// shouldAutoEnableXAPI opts into xapi as the tail fallback of Python's default
+// X chain when X_BEARER_TOKEN is explicitly provided in the MCP host
+// environment and LAST30DAYS_X_API_OPT_IN is not already set explicitly.
+// Python still honors explicit LAST30DAYS_X_BACKEND pins (while treating "auto"
+// as unpinned) and prefers usable higher-priority backends (bird when node and
+// cookies work, xai, xurl, xquik) ahead of xapi.
+func shouldAutoEnableXAPI() bool {
+	if !hasExplicitEnvValue("X_BEARER_TOKEN") {
+		return false
+	}
+	if hasExplicitEnvValue("LAST30DAYS_X_API_OPT_IN") {
+		return false
+	}
+	return true
+}
+
+func hasExplicitEnvValue(name string) bool {
+	value := strings.TrimSpace(os.Getenv(name))
+	return value != "" && !isUnsubstitutedUserConfig(value)
+}
+
+func isUnsubstitutedUserConfig(value string) bool {
+	const prefix = "${user_config."
+	if !strings.HasPrefix(value, prefix) || !strings.HasSuffix(value, "}") {
+		return false
+	}
+	inner := value[len(prefix) : len(value)-1]
+	if len(inner) == 0 {
+		return false
+	}
+	for i := 0; i < len(inner); i++ {
+		c := inner[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 func browserCookiesAllowed() bool {
@@ -250,14 +399,38 @@ func boolArgument(args map[string]any, name string) (bool, error) {
 	return value, nil
 }
 
+// maxErrorStderrBytes caps the engine stderr excerpt included in an MCP tool
+// error payload so verbose diagnostics cannot produce oversized JSON-RPC frames.
+const maxErrorStderrBytes = 16 << 10
+
 // formatRunError flattens engine.Run's distinct error shapes into a single
-// user-facing message that includes the relevant stderr context.
+// user-facing message that includes the relevant bounded stderr context.
 func formatRunError(runErr error, res *engine.RunResult) string {
 	var msg strings.Builder
 	msg.WriteString(runErr.Error())
 	if res != nil && len(res.Stderr) > 0 {
-		msg.WriteString("\nengine stderr:\n")
-		msg.Write(res.Stderr)
+		stderr := res.Stderr
+		truncated := res.StderrTruncated
+		if len(stderr) > maxErrorStderrBytes {
+			stderr = stderr[len(stderr)-maxErrorStderrBytes:]
+			truncated = true
+		}
+		if truncated {
+			stderr = trimLeadingUTF8Continuation(stderr)
+			fmt.Fprintf(&msg, "\nengine stderr (truncated, showing last %d bytes):\n", len(stderr))
+		} else {
+			msg.WriteString("\nengine stderr:\n")
+		}
+		msg.Write(stderr)
 	}
 	return msg.String()
+}
+
+// trimLeadingUTF8Continuation drops up to three orphaned UTF-8 continuation
+// bytes after slicing a byte tail so valid UTF-8 output is not split mid-rune.
+func trimLeadingUTF8Continuation(b []byte) []byte {
+	for i := 0; i < 3 && len(b) > 0 && !utf8.RuneStart(b[0]); i++ {
+		b = b[1:]
+	}
+	return b
 }
